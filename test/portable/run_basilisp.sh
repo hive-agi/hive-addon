@@ -21,8 +21,8 @@ for leg in preflight oracle; do
     if diff -u "$out/jvm" "$out/lpy"; then echo "OK jvm == basilisp ($leg)"; else echo "FAIL jvm != basilisp ($leg)"; status=1; fi
   else
     case "$leg" in
-      preflight) echo "SKIP basilisp protocol-cross-ns (record method dispatch; diagnostic follows)" ;;
-      oracle) echo "SKIP basilisp dsl-catch (expanded catch :default on Basilisp; diagnostic follows)" ;;
+      preflight) echo "SKIP basilisp missing sorted-map (after test-only direct-method protocol bridge; diagnostic follows)" ;;
+      oracle) echo "SKIP basilisp malli-not-on-source-path (use real Malli for compiler diagnostic; diagnostic follows)" ;;
     esac
     grep -m 1 -E 'CompilerException:|AttributeError:|Exception:' "$out/lpy" || tail -1 "$out/lpy"
     [ "${REQUIRE_HOSTS:-0}" != 1 ] || status=1
