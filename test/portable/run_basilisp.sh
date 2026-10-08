@@ -20,7 +20,10 @@ for leg in preflight oracle; do
   if "$basilisp" run -p "$root/src" -p "$dsl" -p "$root/test" "$here/$leg.cljc" > "$out/lpy" 2>&1; then
     if diff -u "$out/jvm" "$out/lpy"; then echo "OK jvm == basilisp ($leg)"; else echo "FAIL jvm != basilisp ($leg)"; status=1; fi
   else
-    echo "SKIP basilisp $leg (runtime construct unsupported; diagnostic follows)"
+    case "$leg" in
+      preflight) echo "SKIP basilisp protocol-cross-ns (record method dispatch; diagnostic follows)" ;;
+      oracle) echo "SKIP basilisp dsl-catch (expanded catch :default on Basilisp; diagnostic follows)" ;;
+    esac
     grep -m 1 -E 'CompilerException:|AttributeError:|Exception:' "$out/lpy" || tail -1 "$out/lpy"
     [ "${REQUIRE_HOSTS:-0}" != 1 ] || status=1
   fi
