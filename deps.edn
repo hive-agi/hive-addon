@@ -8,7 +8,12 @@
         ;; malli — schema layer for the IAddon contract (self-contained; no hive-spi).
         ;; The addon bounded context owns its own schemas (DDD). House pin: 0.20.1.
         metosin/malli {:mvn/version "0.20.3"}
-        io.github.hive-agi/hive-help {:mvn/version "0.2.1"}}
+        io.github.hive-agi/hive-help {:mvn/version "0.2.1"}
+
+        ;; hive-system-path — the pure path algebra (hive-system.path), as its
+        ;; own artifact: only clojure + malli, no datahike or crypto. Tilde
+        ;; expansion of the runtime install root goes through its expand-tilde.
+        io.github.hive-agi/hive-system-path {:mvn/version "0.1.0"}}
 
  ;; hive-hot is deliberately NOT in :deps. hive-addon.hot resolves it through the
  ;; var at call time and degrades to :hot/available? false when it is absent, so
