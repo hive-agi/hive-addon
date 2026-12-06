@@ -14,7 +14,8 @@
    Rationale lives in hive memory (KG-linked), not here."
   (:require [clojure.string :as str]
             [hive-addon.runtime.schema :as rs]
-            [malli.core :as m]))
+            [malli.core :as m]
+            [hive-system.path :as path]))
 
 ;; Copyright (C) 2026 Pedro Gomes Branquinho (BuddhiLW) <pedrogbranquinho@gmail.com>
 ;;
@@ -36,17 +37,10 @@
           :profile/loader-path "plugin/zz_hive_runtime.vim"
           :profile/loader :vimscript}})
 
-(defn expand-home
-  "PATH with a leading ~/ replaced by HOME."
-  [path home]
-  (if (str/starts-with? path "~/")
-    (str (str/replace home #"/+$" "") (subs path 1))
-    path))
-
 (defn install-dir
   "The directory runtime ID installs into for PROFILE."
   [profile id home]
-  (str (str/replace (expand-home (:profile/install-root profile) home) #"/+$" "")
+  (str (str/replace (path/expand-tilde (:profile/install-root profile) home) #"/+$" "")
        "/" id))
 
 ;; =============================================================================
@@ -221,7 +215,6 @@
 
 (m/=> placeholders [:=> [:cat :string] [:set :keyword]])
 
-(m/=> expand-home [:=> [:cat :string :string] :string])
 (m/=> install-dir [:=> [:cat rs/ClientProfile rs/RuntimeId :string] :string])
 (m/=> substitute [:=> [:cat :string [:map-of :keyword :any]] :string])
 (m/=> uninstall-plan [:=> [:cat rs/ClientProfile rs/RuntimeDecl :string] rs/Plan])

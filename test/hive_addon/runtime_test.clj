@@ -15,7 +15,8 @@
             [hive-addon.runtime.plan :as rp]
             [hive-addon.runtime.schema :as rs]
             [malli.core :as m]
-            [malli.generator :as mg])
+            [malli.generator :as mg]
+            [hive-system.path :as sp])
   (:import [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]))
 
@@ -84,6 +85,44 @@
   (is (= "/home/u/.local/share/nvim/site/pack/hive/start/demo"
          (rp/install-dir (:nvim rp/default-profiles) "demo" "/home/u/")))
   (is (every? #(m/validate rs/ClientProfile %) (vals rp/default-profiles))))
+
+(deftest tilde-expansion-follows-hive-system-path
+  ;; The standard is hive-system.path/expand-tilde on every case (decision
+  ;; 2026-12-06): install-dir expands through it and keeps no local variant.
+  ;; The 13 cases of the triage table, HOME written as /srv/u.
+  (doseq [[p home expected]
+          [[nil        "/srv/u"    nil]
+           [""         "/srv/u"    ""]
+           ["~"        "/srv/u"    "/srv/u"]
+           ["~/x"      "/srv/u"    "/srv/u/x"]
+           ["~user/x"  "/srv/u"    "~user/x"]
+           ["/etc/x"   "/srv/u"    "/etc/x"]
+           ["~/x"      "/srv/u/"   "/srv/u/x"]
+           ["~/x"      "/srv/u//"  "/srv/u/x"]
+           ["~/"       "/srv/u"    "/srv/u"]
+           ["~//x"     "/srv/u"    "/srv/u/x"]
+           ["~/x"      ""          "~/x"]
+           ["~/x"      nil         "~/x"]
+           ["~/x"      "/"         "/x"]]]
+    (is (= expected (sp/expand-tilde p home))
+        (pr-str [p home]))))
+
+(deftest install-dir-takes-the-library-result-for-an-edge-install-root
+  (letfn [(dir [root home]
+            (rp/install-dir (assoc (:vim rp/default-profiles) :profile/install-root root) "demo" home))]
+    (testing "a bare ~ is HOME"
+      (is (= "/srv/u/demo" (dir "~" "/srv/u"))))
+    (testing "~// then a path collapses to one separator"
+      (is (= "/srv/u/x/demo" (dir "~//x" "/srv/u"))))
+    (testing "a blank HOME leaves the tilde"
+      (is (= "~/x/demo" (dir "~/x" ""))))
+    (testing "a trailing slash on ~/ or on HOME does not show"
+      (is (= "/srv/u/demo" (dir "~/" "/srv/u")))
+      (is (= "/srv/u/x/demo" (dir "~/x" "/srv/u//"))))
+    (testing "no tilde, ~user and a root HOME"
+      (is (= "/etc/x/demo" (dir "/etc/x" "/srv/u")))
+      (is (= "~user/x/demo" (dir "~user/x" "/srv/u")))
+      (is (= "/x/demo" (dir "~/x" "/"))))))
 
 (deftest unbound-placeholders-refuse-the-plan
   (is (= [:port-file] (rp/unbound (decl) {})))
