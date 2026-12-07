@@ -63,18 +63,6 @@
   [:and [:string {:min 1 :max 64}]
    [:re {:error/message "no leading/trailing/double whitespace"} #"^\S+( \S+)*$"]])
 
-(def AliasSpec
-  "Value of the :aliases ENTRY-property on an op-schema param. Either a bare
-   alias keyword or a map carrying deprecation metadata. Aliases fold to
-   canonical BEFORE validation and render in help; they are never emitted as
-   separate JSON-Schema properties."
-  [:or :keyword
-   [:map {:closed true}
-    [:alias :keyword]
-    [:kind  {:optional true} [:enum :snake-case :deprecated :synonym]]
-    [:since {:optional true} :string]
-    [:replaced-in {:optional true} :string]]])
-
 (def CommandExample
   "A runnable invocation. :args is lint-validated against the command's
    resolved :schema."
@@ -199,10 +187,6 @@
 (def valid-manifest?
   "x -> boolean. Compiled CapabilityManifest validator."
   (m/validator CapabilityManifest))
-
-(def explain-manifest
-  "x -> malli explanation map, or nil when x conforms to CapabilityManifest."
-  (m/explainer CapabilityManifest))
 
 (def manifest-schemas
   "Mirror bundle {registry-key schema} for a host to register under

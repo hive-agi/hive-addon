@@ -1,0 +1,37 @@
+{:since "2026-12-07"
+ :thresholds {:arity 4, :body-loc 48, :cyclomatic 9, :nesting-depth 6, :rebinding 0}
+ :functions
+ {"src/hive_addon/cli.cljc::dispatch" {:arity 5}
+  "src/hive_addon/cli.cljc::make-handler" {:body-loc 52}
+  "src/hive_addon/hot.clj::reload-ctx" {:arity 5}
+  "src/hive_addon/hot.clj::reload-seeds!" {:body-loc 56, :cyclomatic 11}
+  "src/hive_addon/hot.clj::run-seeds!" {:arity 5}
+  "src/hive_addon/hot/drain.clj::drained!" {:arity 5}
+  "src/hive_addon/hot/inject.clj::eject!" {:body-loc 71}
+  "src/hive_addon/hot/inject.clj::eject-slice!" {:arity 7, :body-loc 58}
+  "src/hive_addon/hot/inject.clj::inject!" {:body-loc 105, :cyclomatic 15, :nesting-depth 7}
+  "src/hive_addon/hot/inject.clj::remember-injected!" {:arity 5}
+  "src/hive_addon/hot/inject.clj::resolve-deps!" {:cyclomatic 12, :nesting-depth 9}
+  "src/hive_addon/hot/report.cljc::dirs-outcome" {:rebinding 1}
+  "src/hive_addon/hot/source.clj::classpath-root" {:rebinding 1}
+  "src/hive_addon/hot/strategy.cljc::busy-refusal" {:arity 5}
+  "src/hive_addon/hot/strategy.cljc::stale-refusal" {:arity 5}
+  "src/hive_addon/hot/strategy.cljc::widen-seeds" {:arity 5}
+  "src/hive_addon/lifecycle.clj::boot!" {:cyclomatic 11}
+  "src/hive_addon/lifecycle.clj::do-activate!" {:cyclomatic 13, :nesting-depth 7, :rebinding 1}
+  "src/hive_addon/lifecycle/surface.cljc::well-formed?" {:cyclomatic 11}
+  "src/hive_addon/mount/boundary.clj::dry-run" {:nesting-depth 8}
+  "src/hive_addon/mount/boundary.clj::mount!" {:body-loc 67}
+  "src/hive_addon/mount/boundary.clj::mount-config" {:arity 5}
+  "src/hive_addon/mount/boundary.clj::mount-one" {:arity 10, :body-loc 58, :cyclomatic 10, :nesting-depth 11}
+  "src/hive_addon/mount/boundary.clj::register-and-init!" {:arity 8}
+  "src/hive_addon/mount/boundary.clj::restore-one" {:arity 10}
+  "src/hive_addon/mount/boundary.clj::retry-init!" {:arity 6, :body-loc 53, :nesting-depth 7, :rebinding 1}
+  "src/hive_addon/mount/solve.cljc::solve" {:body-loc 56}
+  "src/hive_addon/opaque/codec.cljc::scalar-safe?" {:cyclomatic 10}
+  "src/hive_addon/registry/branches.cljc::compose" {:cyclomatic 10}
+  "src/hive_addon/registry/commands.cljc::graft!" {:cyclomatic 11}
+  "src/hive_addon/runtime/boundary.clj::provision-runtime!" {:cyclomatic 10, :nesting-depth 8}
+  "src/hive_addon/runtime/boundary.clj::provisioner" {:nesting-depth 7}
+  "src/hive_addon/schema.cljc::validate-addon" {:body-loc 54}
+  "src/hive_addon/wire.cljc::json-safe" {:cyclomatic 13}}}
