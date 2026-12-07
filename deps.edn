@@ -3,12 +3,15 @@
 
         ;; hive-dsl — Result monad, rescue/guard DSL, error taxonomy.
         ;; Maven coord (on Clojars) so hive-addon's published pom is self-contained.
+        ;; Held at 0.6.2: from 0.7.0 hive-dsl.result reads Class/forName in a
+        ;; #?(:clj ...) branch that ClojureWasm also takes, so the tri-runtime
+        ;; oracle (cljw leg) fails to load it. Bump once hive-dsl is cljw-clean.
         io.github.hive-agi/hive-dsl {:mvn/version "0.6.2"}
 
         ;; malli — schema layer for the IAddon contract (self-contained; no hive-spi).
         ;; The addon bounded context owns its own schemas (DDD). House pin: 0.20.1.
         metosin/malli {:mvn/version "0.20.3"}
-        io.github.hive-agi/hive-help {:mvn/version "0.2.1"}
+        io.github.hive-agi/hive-help {:mvn/version "0.2.2"}
 
         ;; hive-system-path — the pure path algebra (hive-system.path), as its
         ;; own artifact: only clojure + malli, no datahike or crypto. Tilde
@@ -38,8 +41,8 @@
                        ;; mutation); hive-schemas synthesizes those facets from
                        ;; the malli schemas in hive-addon.hot.schema. Test-only:
                        ;; the published lib stays a leaf library.
-                       io.github.hive-agi/hive-test {:mvn/version "0.5.2"}
-                       io.github.hive-agi/hive-schemas {:mvn/version "0.2.2"}}
+                       io.github.hive-agi/hive-test {:mvn/version "0.5.5"}
+                       io.github.hive-agi/hive-schemas {:mvn/version "0.2.5"}}
          ;; Heap cap: an uncapped JVM sizes its heap from host RAM, and an
          ;; uncapped test JVM OOM-killed the shared host twice on 2026-10-17.
          ;; The schema-conformance tests need more than 1500m (they OOMed in CI at that cap), so 3g. A -J-Xmx on the
@@ -49,5 +52,5 @@
          :exec-fn cognitect.test-runner.api/test}
 
   ;; Build + Clojars deploy: clojure -T:build jar | clojure -T:build deploy
-  :build {:deps {io.github.hive-agi/hive-build {:mvn/version "0.3.3"}}
+  :build {:deps {io.github.hive-agi/hive-build {:mvn/version "0.3.5"}}
           :ns-default hive-build.api}}}
