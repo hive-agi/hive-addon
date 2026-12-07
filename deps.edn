@@ -42,7 +42,9 @@
                        ;; the malli schemas in hive-addon.hot.schema. Test-only:
                        ;; the published lib stays a leaf library.
                        io.github.hive-agi/hive-test {:mvn/version "0.5.5"}
-                       io.github.hive-agi/hive-schemas {:mvn/version "0.2.5"}}
+                       io.github.hive-agi/hive-schemas {:mvn/version "0.2.5"}
+                       ;; the complexity ratchet reads src/ with rewrite-clj
+                       rewrite-clj/rewrite-clj {:mvn/version "1.3.59"}}
          ;; Heap cap: an uncapped JVM sizes its heap from host RAM, and an
          ;; uncapped test JVM OOM-killed the shared host twice on 2026-10-17.
          ;; The schema-conformance tests need more than 1500m (they OOMed in CI at that cap), so 3g. A -J-Xmx on the
@@ -50,6 +52,12 @@
          :jvm-opts ["-Xmx3g"]
          :main-opts ["-m" "cognitect.test-runner"]
          :exec-fn cognitect.test-runner.api/test}
+
+  ;; complexity ratchet: `clojure -M:ratchet` lowers the baseline rows,
+  ;; `clojure -M:ratchet --init` writes every live row (first run only)
+  :ratchet {:extra-paths ["test"]
+            :extra-deps {rewrite-clj/rewrite-clj {:mvn/version "1.3.59"}}
+            :main-opts ["-m" "hive-ratchet.complexity"]}
 
   ;; Build + Clojars deploy: clojure -T:build jar | clojure -T:build deploy
   :build {:deps {io.github.hive-agi/hive-build {:mvn/version "0.3.5"}}
