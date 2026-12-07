@@ -34,4 +34,5 @@
   "src/hive_addon/runtime/boundary.clj::provision-runtime!" {:cyclomatic 10, :nesting-depth 8}
   "src/hive_addon/runtime/boundary.clj::provisioner" {:nesting-depth 7}
   "src/hive_addon/schema.cljc::validate-addon" {:body-loc 54}
-  "src/hive_addon/wire.cljc::json-safe" {:cyclomatic 13}}}
+  "src/hive_addon/wire.cljc::json-safe" {:cyclomatic 13}}
+ :with-redefs {:count 5, :roots ["src" "test"], :where {"test/hive_addon/hot_test.clj" 4, "test/hive_addon/mount/boundary_test.clj" 1}}}
