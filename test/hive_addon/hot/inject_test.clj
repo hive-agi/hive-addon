@@ -13,6 +13,7 @@
             [hive-addon.hot.source :as source]
             [hive-addon.hot-fixture :as fx]
             [hive-addon.mount :as mount]
+            [hive-addon.mount.injected :as injected]
             [hive-addon.mount.port :as port])
   (:import [clojure.lang DynamicClassLoader]
            [java.io File]))
@@ -219,6 +220,83 @@
   (let [report (inject/inject! (mount/atom-mount-host) [] "/no/such/addon/project" {:hot? false})]
     (is (false? (:ok? report)))
     (is (some #(re-find #"does not exist" %) (:errors report)))))
+
+(defn- broken-then-fixed!
+  "Write the constructor of `root` so it builds no IAddon (a failed init)."
+  [root ns-str]
+  (spit (io/file root "src" (str (source/ns->base-path ns-str) ".clj"))
+        (str "(ns " ns-str ")\n(defn make [_config] {:not :an-addon})\n")))
+
+(defn- fix-source!
+  "Rewrite the constructor to a working one, with an mtime strictly newer."
+  [root ns-str id]
+  (let [f (io/file root "src" (str (source/ns->base-path ns-str) ".clj"))]
+    (spit f (str "(ns " ns-str " (:require [hive-addon.hot-fixture :as fx]))\n"
+                 "(defn make [config] (fx/make-shared (assoc config :probe/id \"" id "\")))\n"))
+    (.setLastModified f (+ (System/currentTimeMillis) 5000))))
+
+(defn- reload-nss! [nss]
+  (doseq [n nss] (require (symbol n) :reload))
+  {:loaded (mapv symbol nss)})
+
+(deftest a-failed-init-is-reported-with-its-cause-and-remedy
+  (let [root (fresh-project! "probe.failing" "probe.failing-one" #{})]
+    (try
+      (broken-then-fixed! root "probe.failing-one")
+      (let [host   (mount-chain!)
+            report (inject/inject! host chain-specs (str root) {:hot? false})
+            row    (first (:hot/failed-init report))]
+        (is (false? (:ok? report)))
+        (is (= "probe.failing" (:addon/id row)))
+        (is (re-find #"IAddon" (:error row)))
+        (is (string? (:cause row)))
+        (is (re-find #"hot inject path=" (:remedy row)))
+        (is (some? (injected/failed-entry "probe.failing")))
+        (is (nil? (hs/humanize-errors hs/InjectReport report))
+            (pr-str (hs/humanize-errors hs/InjectReport report))))
+      (finally
+        (injected/reset-registry!)
+        (unload-ns! 'probe.failing-one)
+        (delete-tree! root)))))
+
+(deftest re-injecting-after-the-source-is-fixed-reloads-the-stale-namespace
+  (let [root (fresh-project! "probe.failing" "probe.failing-two" #{})]
+    (try
+      (broken-then-fixed! root "probe.failing-two")
+      (let [host (mount-chain!)
+            r1   (inject/inject! host chain-specs (str root) {:hot? false})]
+        (is (false? (:ok? r1)))
+        (fix-source! root "probe.failing-two" "probe.failing")
+        (let [r2 (inject/inject! host chain-specs (str root)
+                                 {:hot? false :reload-ns! reload-nss!})]
+          (is (:ok? r2) (pr-str (:errors r2) (:hot/failed-init r2)))
+          (is (= ["probe.failing"] (:hot/injected r2)))
+          (is (= [] (:hot/already-mounted r2)))
+          (is (empty? (:hot/failed-init r2)))
+          (is (nil? (injected/failed-entry "probe.failing")))
+          (is (some? (port/registered host "probe.failing")))))
+      (finally
+        (injected/reset-registry!)
+        (unload-ns! 'probe.failing-two)
+        (delete-tree! root)))))
+
+(deftest ejecting-a-failed-init-lists-and-clears-it
+  (let [root (fresh-project! "probe.failing" "probe.failing-three" #{})]
+    (try
+      (broken-then-fixed! root "probe.failing-three")
+      (let [host (mount-chain!)
+            _    (inject/inject! host chain-specs (str root) {:hot? false})
+            rep  (inject/eject! host chain-specs "probe.failing" {})]
+        (is (:ok? rep) (pr-str (:errors rep)))
+        (is (= ["probe.failing"] (:hot/failed-cleared rep)))
+        (is (= ["probe.failing"] (:hot/forgotten rep)))
+        (is (nil? (injected/failed-entry "probe.failing")))
+        (is (nil? (hs/humanize-errors hs/EjectReport rep))
+            (pr-str (hs/humanize-errors hs/EjectReport rep))))
+      (finally
+        (injected/reset-registry!)
+        (unload-ns! 'probe.failing-three)
+        (delete-tree! root)))))
 
 ;; =============================================================================
 ;; The default reloader, against a real hive-hot: scoped to the seeds' roots
