@@ -296,6 +296,153 @@
     (vec (r/rescue [] (lc/adopt! mgr mounted-specs)))
     []))
 
+(defn- constructor-mtime
+  "Last-modified time (epoch ms) of SPEC's constructor source under the
+   directories the spec carries as :hot/source-dirs, or nil when none exists."
+  [spec]
+  (let [paths (source/ns->resource-paths (:addon/init-ns spec))
+        times (for [dir (:hot/source-dirs spec)
+                    p   paths
+                    :let [f (io/file dir p)]
+                    :when (.isFile f)]
+                (.lastModified f))]
+    (when (seq times) (apply max times))))
+
+(defn stale-constructor?
+  "Does the image hold an OLDER constructor namespace than the file on disk?
+   `requiring-resolve` never re-reads a namespace already in *loaded-libs*, so
+   after a failed init a fixed source would otherwise be ignored. True when the
+   namespace is loaded and the source under the spec's :hot/source-dirs is newer
+   than what inject! last loaded, or nothing is remembered about that load."
+  [spec]
+  (let [ns-str (str (:addon/init-ns spec))
+        disk   (constructor-mtime spec)
+        stamp  (injected/loaded-stamp ns-str)]
+    (boolean (and (some? (find-ns (symbol ns-str)))
+                  disk
+                  (or (nil? stamp) (> disk stamp))))))
+
+(m/=> stale-constructor? [:=> [:cat AnyMap] :boolean])
+
+(defn- refresh-stale!
+  "Force-reload the source roots of the STALE specs before they mount, through
+   hive-addon.hot/ns-reloader (opts :reload-ns! overrides it). Never throws.
+   {:roots [..] :namespaces [..] :ok? bool :loaded n :error string?}"
+  [stale opts]
+  (let [roots   (vec (sort (distinct (mapcat :hot/source-dirs stale))))
+        nss     (mapv (comp str :addon/init-ns) stale)
+        reload! (or (:reload-ns! opts) (hot/ns-reloader roots {:force? true}))
+        res     (r/try-effect (reload! nss))
+        out     (if (r/err? res) {:error (:message res)} (:ok res))
+        error   (or (:error out)
+                    (when (:failed out) (str "failed at " (:failed out)))
+                    (when (false? (:success out)) "reload reported failure"))]
+    (cond-> {:roots roots
+             :namespaces nss
+             :ok? (nil? error)
+             :loaded (count (:loaded out))}
+      error (assoc :error (str error)))))
+
+(defn- stamp-sources!
+  "Remember the constructor source time each fresh spec is about to load: a
+   namespace not loaded yet (the mount loads it), or one just refreshed. A stale
+   one whose refresh failed keeps its old stamp so the next inject retries."
+  [fresh stale refresh]
+  (let [stale-ids (into #{} (map :addon/id) stale)]
+    (doseq [spec fresh
+            :let [id (:addon/id spec)
+                  mt (constructor-mtime spec)]
+            :when (and mt (if (contains? stale-ids id)
+                            (:ok? refresh)
+                            (nil? (find-ns (symbol (str (:addon/init-ns spec)))))))]
+      (injected/stamp-loaded! (:addon/init-ns spec) mt))))
+
+(defn- failed-remedy
+  "What to do about a spec that failed to mount. A registered-but-failed addon
+   is reloadable in place; one that never got past its constructor namespace is
+   not registered, so re-inject (which re-reads the changed source)."
+  [id phase path]
+  (if (contains? #{:registered :initialized} phase)
+    (str "hot reload addon=" id " force=true")
+    (str "hot inject path=" path " (re-reads the changed source before mounting)")))
+
+(defn- failed-init-rows
+  "One FailedInit row per FRESH spec whose mount did not come up, with the root
+   cause, the remedy and the spec itself (so unmount can find it again)."
+  [fresh up mount-results path]
+  (let [by-id (into {} (map (juxt :addon/id identity)) mount-results)]
+    (into []
+          (comp (remove #(contains? up (:addon/id %)))
+                (map (fn [spec]
+                       (let [id  (:addon/id spec)
+                             {:keys [phase errors constructor-resolution]} (get by-id id)
+                             msg (or (first errors) (str "failed at phase " (or phase :unknown)))]
+                         {:addon/id id
+                          :spec spec
+                          :hot/path path
+                          :phase (or phase :unknown)
+                          :error msg
+                          :cause (or (:constructor/cause-message constructor-resolution) msg)
+                          :remedy (failed-remedy id phase path)}))))
+          fresh)))
+
+(defn- record-failed-inits!
+  "Remember the fresh specs that did not mount, so a retry inject and `eject!`
+   can find them, and forget the ones that now did. Returns the FailedInit rows
+   WITHOUT the spec (what the report shows)."
+  [fresh up mount-results path]
+  (let [rows (failed-init-rows fresh up mount-results path)]
+    (injected/forget-failed! (vec up))
+    (injected/fail! rows)
+    (mapv #(dissoc % :spec) rows)))
+
+(defn- classify-specs
+  "Split the discovered NEW-SPECS into the FRESH ones to mount and the ALREADY
+   registered ones. An id whose last inject failed to initialize is RETRIED, not
+   answered as already mounted: the host still holds its inert, never-initialized
+   registration, which a fresh register! replaces. SPECS (the mounted ones) lose
+   the retried ids. {:specs [..] :fresh [..] :already [..]}"
+  [host specs new-specs paths]
+  (let [retry-ids   (into #{}
+                          (comp (map :addon/id) (filter #(some? (injected/failed-entry %))))
+                          new-specs)
+        specs       (into [] (remove #(contains? retry-ids (:addon/id %))) specs)
+        mounted     (into #{} (map :addon/id) specs)
+        registered? (fn [id] (and (not (contains? retry-ids id))
+                                  (or (contains? mounted id)
+                                      (some? (r/rescue nil (port/registered host id))))))
+        {fresh false already true} (group-by (comp boolean registered? :addon/id) new-specs)]
+    {:specs   specs
+     :fresh   (mapv #(stamp-source-dirs paths %) fresh)
+     :already (vec already)}))
+
+(defn- refresh-and-stamp!
+  "Reload the FRESH specs whose constructor namespace is stale, then stamp the
+   sources the mount is about to load. Returns the refresh report, or nil when
+   nothing was stale."
+  [fresh opts]
+  (let [stale   (filterv stale-constructor? fresh)
+        refresh (when (seq stale)
+                  ;; The scoped reload only sees dirs hive-hot tracks.
+                  (when (and (:hot? opts true) (not (:reload-ns! opts)))
+                    (hot-extend-dirs! (or (:hot-dirs opts) (dirs/hot-dirs)) stale))
+                  (refresh-stale! stale opts))]
+    (stamp-sources! fresh stale refresh)
+    refresh))
+
+(defn- inject-errors
+  "The error strings of an inject: teardown errors, every spec that did not
+   mount, and a failed hive-hot dir claim."
+  [td report dirs-added]
+  (cond-> (vec (:errors td))
+    true (into (comp (remove :success?)
+                     (map (fn [{:keys [addon/id errors phase]}]
+                            (str id ": " (if (seq errors)
+                                           (str/join "; " errors)
+                                           (str "failed at phase " phase))))))
+               (:mounted report))
+    (:error dirs-added) (conj (str "hive-hot extend-init!: " (:error dirs-added)))))
+
 (defn registrable-specs
   "The MountSpecs an inject hands to hive-hot: the ones already mounted
    (`specs`) plus only those `fresh` specs whose id is in `up`, the set of ids
@@ -361,12 +508,9 @@
     (if (r/err? cp)
       (assoc base :ok? false :errors [(:message cp)])
       (let [{new-specs :specs errors :errors} (manifests-under paths)
-            mounted     (into #{} (map :addon/id) specs)
-            registered? (fn [id] (or (contains? mounted id)
-                                     (some? (r/rescue nil (port/registered host id)))))
-            {fresh false already true} (group-by (comp boolean registered? :addon/id) new-specs)
-            fresh       (mapv #(stamp-source-dirs paths %) fresh)
+            {:keys [specs fresh already]} (classify-specs host specs new-specs paths)
             fresh-ids   (into #{} (map :addon/id) fresh)
+            refresh     (refresh-and-stamp! fresh opts)
             base        (cond-> (assoc base
                                        :hot/classpath (vec cp)
                                        :hot/discovered (mapv :addon/id new-specs)
@@ -391,6 +535,7 @@
                 up-fresh   (filterv #(contains? up (:addon/id %)) fresh)
                 remembered (remember-injected! up-fresh path paths cp
                                                (source/watchable-dirs up-fresh))
+                failed     (record-failed-inits! fresh up (:mounted report) path)
                 adopted    (if (:govern? opts true) (adopt-into-lifecycle! up-fresh) [])
                 hot-report (when (:hot? opts true)
                              (hot/hot! host (registrable-specs specs fresh up)
@@ -399,14 +544,7 @@
                 dirs-added (if (:hot? opts true)
                              (hot-extend-dirs! (or (:hot-dirs opts) (dirs/hot-dirs)) up-fresh)
                              {:added []})
-                errors     (cond-> (vec (:errors td))
-                             true (into (comp (remove :success?)
-                                              (map (fn [{:keys [addon/id errors phase]}]
-                                                     (str id ": " (if (seq errors)
-                                                                    (str/join "; " errors)
-                                                                    (str "failed at phase " phase))))))
-                                        (:mounted report))
-                             (:error dirs-added) (conj (str "hive-hot extend-init!: " (:error dirs-added))))]
+                errors     (inject-errors td report dirs-added)]
             (cond-> (assoc base
                            :hot/specs fresh
                            :hot/affected ids
@@ -419,6 +557,8 @@
                            :teardown/data-preserved? (verdict/data-preserved? [td])
                            :ok? (and (:ok? report) (empty? (:errors td))))
               (seq (:missing plan)) (assoc :hot/missing (:missing plan))
+              (seq failed)          (assoc :hot/failed-init failed)
+              (:error refresh)      (assoc :hot/refresh refresh)
               (seq errors)          (assoc :errors errors))))))))
 
 (m/=> inject! [:=> [:cat :any Specs PathLike [:? Opts]] hs/InjectReport])
@@ -472,6 +612,44 @@
    :teardown/data-preserved? (verdict/data-preserved? [])
    :ok? true})
 
+(defn- eject-targets
+  "Resolve TARGET against the injected registry, the failed-init registry and
+   the mounted SPECS. {:by-id {id spec} :known [ids to tear down] :cleared [ids
+   with a failed-init record] :orphans [cleared ids the host never took]
+   :unknown [ids nothing answers for]}. A failed init the host never took has
+   nothing to tear down: it is only CLEARED."
+  [host specs target]
+  (let [entries (injected/entries)
+        ids     (target-ids (into (vec entries) (injected/failed-entries)) target)
+        by-id   (into {} (map (juxt :addon/id identity)) (concat (map :spec entries) specs))
+        known   (filterv #(or (by-id %) (some? (r/rescue nil (port/registered host %)))) ids)
+        cleared (filterv #(some? (injected/failed-entry %)) ids)]
+    {:by-id   by-id
+     :known   known
+     :cleared cleared
+     :orphans (filterv (complement (set known)) cleared)
+     :unknown (filterv (complement (set (concat known cleared))) ids)}))
+
+(defn- clear-failed-orphans!
+  "Eject of failed inits the host never took: drop their hive-hot registration
+   and their failed-init records. Returns BASE filled in."
+  [base cleared orphans]
+  (let [unhot (hot/unhot! (keep #(some-> (injected/failed-entry %) :spec) orphans))]
+    (injected/forget-failed! cleared)
+    (assoc base
+           :hot/unhot (vec (:hot/unregistered unhot))
+           :hot/forgotten (vec orphans))))
+
+(defn- ejected-dirs-by-id
+  "[[id dirs]] for each KNOWN id: the dirs its injected entry remembers plus the
+   ones its spec watches."
+  [known entries-of by-id]
+  (into [] (map (fn [id]
+                  [id (vec (distinct
+                            (concat (:hot/dirs (some #(when (= id (:addon/id %)) %) entries-of))
+                                    (some->> (by-id id) vector source/watchable-dirs))))]))
+        known))
+
 (defn- eject-slice!
   "The teardown half of eject!, run once the calls in flight have drained:
    KNOWN go, BLOCKING dependents come back without them. Returns BASE filled in."
@@ -491,15 +669,12 @@
         ungoverned (if mgr (vec (r/rescue [] (lc/forget! mgr known))) [])
         unhot      (hot/unhot! ejected)
         entries-of (into [] (keep injected/entry) known) ; read BEFORE forget!
-        dirs-by-id (into [] (map (fn [id]
-                                   [id (vec (distinct
-                                             (concat (:hot/dirs (some #(when (= id (:addon/id %)) %) entries-of))
-                                                     (some->> (by-id id) vector source/watchable-dirs))))]))
-                         known)
+        dirs-by-id (ejected-dirs-by-id known entries-of by-id)
         released   (verdict/released-dirs (mapcat second dirs-by-id)
                                           (source/watchable-dirs remaining))
         removed    (hot-remove-dirs! (or (:hot-dirs opts) (dirs/hot-dirs)) released dirs-by-id)
-        forgotten  (injected/forget! known)
+        forgotten  (do (injected/forget-failed! known)
+                       (injected/forget! known))
         ;; Dependents come back without the ejected sibling.
         remount    (when (seq blocking)
                      (let [plan (cascade/affected-plan remaining (set blocking) (:solve-opts opts {}))
@@ -570,18 +745,18 @@
    Returns an EjectReport. Never throws. See `plug-out!` for the Result form."
   [host specs target & [opts]]
   (let [opts      (or opts {})
-        entries   (injected/entries)
-        ids       (target-ids entries target)
-        by-id     (into {} (map (juxt :addon/id identity)) (concat (map :spec entries) specs))
-        known     (filterv #(or (by-id %) (some? (r/rescue nil (port/registered host %)))) ids)
-        unknown   (filterv (complement (set known)) ids)
+        {:keys [by-id known cleared orphans unknown]} (eject-targets host specs target)
         base      (cond-> (eject-base target known)
+                    (seq cleared) (assoc :hot/failed-cleared cleared)
                     (seq unknown) (assoc :hot/unknown unknown))
         gone      (set known)
         mounted   (vec specs)
         closure   (cascade/dependents mounted gone (:solve-opts opts {}))
         blocking  (vec (sort (remove gone closure)))]
     (cond
+      (and (empty? known) (seq orphans))
+      (clear-failed-orphans! base cleared orphans)
+
       (empty? known)
       (assoc base :ok? false :errors [(str "nothing to eject for " (pr-str target))])
 
