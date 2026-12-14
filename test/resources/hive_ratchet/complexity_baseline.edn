@@ -8,8 +8,8 @@
   "src/hive_addon/hot.clj::run-seeds!" {:arity 5}
   "src/hive_addon/hot/drain.clj::drained!" {:arity 5}
   "src/hive_addon/hot/inject.clj::eject!" {:body-loc 71}
-  "src/hive_addon/hot/inject.clj::eject-slice!" {:arity 7, :body-loc 58}
-  "src/hive_addon/hot/inject.clj::inject!" {:body-loc 105, :cyclomatic 15, :nesting-depth 7}
+  "src/hive_addon/hot/inject.clj::eject-slice!" {:arity 7, :body-loc 55}
+  "src/hive_addon/hot/inject.clj::inject!" {:body-loc 98, :cyclomatic 13}
   "src/hive_addon/hot/inject.clj::remember-injected!" {:arity 5}
   "src/hive_addon/hot/inject.clj::resolve-deps!" {:cyclomatic 12, :nesting-depth 9}
   "src/hive_addon/hot/report.cljc::dirs-outcome" {:rebinding 1}
