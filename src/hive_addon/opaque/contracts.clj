@@ -26,7 +26,8 @@
             [hive-addon.opaque.addon]
             [hive-addon.opaque.transport.inproc]
             [hive-addon.opaque.transport.subprocess]
-            [hive-addon.protocol :as proto]))
+            [hive-addon.protocol :as proto]
+            [hive-addon.remote]))
 
 ;; Copyright (C) 2026 Pedro Gomes Branquinho (BuddhiLW) <pedrogbranquinho@gmail.com>
 ;;
@@ -174,5 +175,31 @@
 (m/=> hive-addon.opaque/line-transport [:=> [:cat ifn?] Transport])
 ;; nil when the manifest carries no :addon/config.
 (m/=> hive-addon.opaque/addon-ctor [:=> [:cat [:map-of :any :any]] [:maybe OpaqueAddon]])
+
+;; =============================================================================
+;; remote: the facade over a borrowed peer-session handle
+;; =============================================================================
+
+;; Total predicates over whatever a caller configured: a non-string id is a
+;; false, never a throw.
+(m/=> hive-addon.remote/valid-identity? [:=> [:cat :any] :boolean])
+(m/=> hive-addon.remote/handle-identity [:=> [:cat :any] :any])
+
+(m/=> hive-addon.remote/missing-callbacks [:=> [:cat [:map-of :any :any]] [:vector :keyword]])
+
+;; nil when the identity is valid; otherwise the reason, as data.
+(m/=> hive-addon.remote/identity-error
+      [:=> [:cat [:map-of :any :any] [:map-of :any :any]]
+       [:maybe [:map {:closed false} [:remote/error :keyword]]]])
+
+;; The same projection as codec/edn-safe, so the same total contract.
+(m/=> hive-addon.remote/remote-spec [:=> [:cat :any] os/WireVal])
+(m/=> hive-addon.remote/wire-config [:=> [:cat :any] os/WireVal])
+
+(m/=> hive-addon.remote/session-transport [:=> [:cat [:map-of :any :any]] Transport])
+
+;; Throws ex-info on a missing callback or a bad identity (a caller error);
+;; otherwise the generic proxy over the session's transport.
+(m/=> hive-addon.remote/remote-addon [:=> [:cat [:map-of :any :any] [:map-of :any :any]] OpaqueAddon])
 
 

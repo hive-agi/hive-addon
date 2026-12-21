@@ -206,7 +206,10 @@
 ;; =============================================================================
 
 (deftest a-down-session-is-enumerable-not-explosive
-  (let [s     (assoc (handle-for "mini.kernel" (fx/kernel)) :conn-open? (atom false))
+  ;; Close the session's OWN connection atom: the callbacks close over it, so
+  ;; assoc'ing a fresh atom onto the map would leave them reading the open one.
+  (let [s     (doto (handle-for "mini.kernel" (fx/kernel))
+                (-> :conn-open? (reset! false)))
         proxy (remote/remote-addon fx/spec s)]
     (proto/initialize! proxy {})
     (testing "a host enumerates a remote addon's surface without crashing"
@@ -256,8 +259,8 @@
                                       (assoc base :session/handle {:addon/id "a.addon"}))
         pb       (remote/remote-addon {:opaque/id "b.addon"}
                                       (assoc base :session/handle {:addon/id "b.addon"}))]
-    (proto/initialize! pa)
-    (proto/initialize! pb)
+    (proto/initialize! pa {})
+    (proto/initialize! pb {})
     (proto/shutdown! pa)
     (testing "only the unmounted addon's handle was released"
       (is (= ["a.addon"] @released)))
