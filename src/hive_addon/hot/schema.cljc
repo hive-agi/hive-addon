@@ -243,6 +243,14 @@
    [:hot/remembered {:optional true} [:sequential s/AddonId]]
    [:hot/adopted {:optional true} [:sequential s/AddonId]]
    [:hot/deps {:optional true} [:map {:closed false} [:ok? :boolean]]]
+   [:hot/failed-init {:optional true}
+    [:sequential [:map {:closed false}
+                  [:addon/id s/AddonId]
+                  [:phase :any]
+                  [:error :string]
+                  [:cause :string]
+                  [:remedy :string]]]]
+   [:hot/refresh {:optional true} [:map {:closed false} [:ok? :boolean]]]
    [:teardown/data-preserved? :boolean]
    [:mounted [:sequential ms/MountResult]]
    [:discovery-errors {:optional true} [:sequential :any]]
@@ -285,6 +293,7 @@
    [:hot/target :any]
    [:hot/ejected [:sequential s/AddonId]]
    [:hot/unknown {:optional true} [:sequential :any]]
+   [:hot/failed-cleared {:optional true} [:sequential s/AddonId]]
    [:hot/refused? {:optional true} :boolean]
    [:hot/blocking {:optional true} [:sequential s/AddonId]]
    [:hot/drain {:optional true} DrainReport]

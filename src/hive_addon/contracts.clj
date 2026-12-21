@@ -386,6 +386,12 @@
 (m/=> hive-addon.mount.injected/entry [:=> [:cat :any] [:maybe injected/InjectedEntry]])
 (m/=> hive-addon.mount.injected/injected-specs [:=> [:cat] [:vector AnyMap]])
 (m/=> hive-addon.mount.injected/reset-registry! [:=> [:cat] :nil])
+(m/=> hive-addon.mount.injected/fail! [:=> [:cat [:sequential AnyMap]] [:vector :any]])
+(m/=> hive-addon.mount.injected/failed-entries [:=> [:cat] [:vector AnyMap]])
+(m/=> hive-addon.mount.injected/failed-entry [:=> [:cat :any] [:maybe AnyMap]])
+(m/=> hive-addon.mount.injected/forget-failed! [:=> [:cat Ids] [:vector :any]])
+(m/=> hive-addon.mount.injected/stamp-loaded! [:=> [:cat :any :any] :nil])
+(m/=> hive-addon.mount.injected/loaded-stamp [:=> [:cat :any] [:maybe :any]])
 
 ;; =============================================================================
 ;; hot.cascade / hot.report

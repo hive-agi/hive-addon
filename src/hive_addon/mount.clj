@@ -151,10 +151,6 @@
   "hive-addon.mount.maturity/maturity: this spec's maturity claim, defaulted."
   mat/maturity)
 
-(def maturity-at-least?
-  "hive-addon.mount.maturity/at-least?: (floor spec) maturity comparison."
-  mat/at-least?)
-
 (def maturity-declared?
   "hive-addon.mount.maturity/declared?: did the manifest state a maturity."
   mat/declared?)
