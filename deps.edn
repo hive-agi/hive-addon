@@ -1,5 +1,5 @@
 {:paths ["src" "resources"]
- :deps {org.clojure/clojure {:mvn/version "1.12.6"}
+ :deps {org.clojure/clojure {:mvn/version "1.12.8"}
 
         ;; hive-dsl — Result monad, rescue/guard DSL, error taxonomy.
         ;; Maven coord (on Clojars) so hive-addon's published pom is self-contained.
@@ -10,7 +10,7 @@
 
         ;; malli — schema layer for the IAddon contract (self-contained; no hive-spi).
         ;; The addon bounded context owns its own schemas (DDD). House pin: 0.20.1.
-        metosin/malli {:mvn/version "0.20.3"}
+        metosin/malli {:mvn/version "0.20.4"}
         io.github.hive-agi/hive-help {:mvn/version "0.2.3"}
 
         ;; hive-system-path — the pure path algebra (hive-system.path), as its
