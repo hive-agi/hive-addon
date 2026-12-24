@@ -3,10 +3,9 @@
 
         ;; hive-dsl — Result monad, rescue/guard DSL, error taxonomy.
         ;; Maven coord (on Clojars) so hive-addon's published pom is self-contained.
-        ;; Held at 0.6.2: from 0.7.0 hive-dsl.result reads Class/forName in a
-        ;; #?(:clj ...) branch that ClojureWasm also takes, so the tri-runtime
-        ;; oracle (cljw leg) fails to load it. Bump once hive-dsl is cljw-clean.
-        io.github.hive-agi/hive-dsl {:mvn/version "0.8.4"}
+        ;; 0.8.5 is the first release since 0.7.0 that ClojureWasm can load, which
+        ;; the tri-runtime oracle (cljw leg) needs.
+        io.github.hive-agi/hive-dsl {:mvn/version "0.8.5"}
 
         ;; malli — schema layer for the IAddon contract (self-contained; no hive-spi).
         ;; The addon bounded context owns its own schemas (DDD). House pin: 0.20.1.
