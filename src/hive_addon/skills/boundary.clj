@@ -8,6 +8,7 @@
    read like any other."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
+            [hive-addon.mount.entitlement :as entitlement]
             [hive-addon.skills :as skills]
             [hive-dsl.result :as r]
             [malli.core :as m]
@@ -86,15 +87,15 @@
   {:addon/id id :reason reason :problems [message]})
 
 (defn- listed->source
-  [id {:skill/keys [dir text location] :as listed}]
+  [{:addon/keys [id trust-class]} {:skill/keys [dir text location] :as listed}]
   (if text
-    (assoc listed :addon/id id)
+    (assoc listed :addon/id id :addon/trust-class (or trust-class :foss))
     (assoc (problem id :skills/missing-skill-md (str "no " spec/skill-file " in " location))
            :skill/dir dir
            :skill/location location)))
 
 (defn- read-root
-  [id base root]
+  [{:addon/keys [id] :skills/keys [base] :as spec} root]
   (let [listed (r/try-effect (list-root base root))]
     (cond
       (r/err? listed)
@@ -103,25 +104,32 @@
       (nil? (:ok listed))
       [(problem id :skills/root-not-found (str "no directory " root " in " base))]
 
-      :else (mapv #(listed->source id %) (:ok listed)))))
+      :else (mapv #(listed->source spec %) (:ok listed)))))
+
+(defn- permitted-sources
+  [{:addon/keys [id] :skills/keys [base] :as spec}]
+  (let [decl     (:addon/skills spec)
+        problems (skills/decl-problems decl)]
+    (cond
+      (seq problems)
+      [{:addon/id id :reason :skills/invalid-decl :problems problems}]
+
+      (nil? base)
+      [(problem id :skills/no-base
+                "the spec has no :skills/base; take it from hive-addon.mount/discover-specs")]
+
+      :else (read-root spec (:skills/root decl)))))
 
 (defn sources
   "The skill Sources of one mount `spec`: [] when it declares no :addon/skills.
+   A spec that `gate` would not let mount is refused before a file is opened.
    Never throws; what cannot be read is a Source carrying its reason."
-  [{:addon/keys [id] :skills/keys [base] :as spec}]
+  [gate {:addon/keys [id] :as spec}]
   (if-not (contains? spec :addon/skills)
     []
-    (let [decl     (:addon/skills spec)
-          problems (skills/decl-problems decl)]
-      (cond
-        (seq problems)
-        [{:addon/id id :reason :skills/invalid-decl :problems problems}]
-
-        (nil? base)
-        [(problem id :skills/no-base
-                  "the spec has no :skills/base; take it from hive-addon.mount/discover-specs")]
-
-        :else (read-root id base (:skills/root decl))))))
+    (if-let [denial (entitlement/permit gate spec)]
+      [(problem id :skills/not-permitted (str "the licence gate refused: " denial))]
+      (permitted-sources spec))))
 
 (def ^:private Spec
   "A mount spec as read here. Whatever :addon/skills holds is judged, not
@@ -130,12 +138,21 @@
    [:addon/id [:string {:min 1}]]
    [:skills/base {:optional true} :string]])
 
-(m/=> sources [:=> [:cat Spec] [:vector skills/Source]])
+(m/=> sources [:=> [:cat :any Spec] [:vector skills/Source]])
 
 (defn addon-skills
-  "The skills Report of `specs`. Hand it the specs MOUNTED now, on every listing:
-   nothing is cached here, so an inject or an eject shows in the next answer."
-  [specs]
-  (skills/collect (into [] (mapcat sources) specs)))
+  "The skills Report of `specs`, each judged by `gate`, the host's installed
+   licence gate unless one is given. Specs of addons that are not mounted may be
+   among them: what the gate refuses to mount is not read here either.
 
-(m/=> addon-skills [:=> [:cat [:sequential Spec]] skills/Report])
+   Call it for every listing and for every read of a skill. Nothing is cached, so
+   an inject, an eject or a licence that lapsed shows in the next answer.
+   :rejected names addons and is for the operator, never for a client."
+  ([specs] (addon-skills (entitlement/installed-gate) specs))
+  ([gate specs]
+   (skills/collect (into [] (mapcat #(sources gate %)) specs))))
+
+(m/=> addon-skills
+      [:function
+       [:=> [:cat [:sequential Spec]] skills/Report]
+       [:=> [:cat :any [:sequential Spec]] skills/Report]])

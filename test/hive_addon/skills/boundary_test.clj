@@ -7,6 +7,7 @@
             [hive-addon.hot.inject :as inject]
             [hive-addon.mount :as mount]
             [hive-addon.mount.boundary :as mount-boundary]
+            [hive-addon.mount.entitlement :as entitlement]
             [hive-addon.mount.injected :as injected]
             [hive-addon.mount.port :as port]
             [hive-addon.skills.boundary :as skills])
@@ -157,6 +158,54 @@
           specs (discover jar)]
       (.delete ^File jar)
       (is (= [:skills/unreadable] (reasons (skills/addon-skills specs)))))))
+
+;; =============================================================================
+;; The licence gate
+;; =============================================================================
+
+(def ^:private private-pack
+  (merge (manifest "acme.paid" (assoc declared
+                                      :addon/trust-class :proprietary
+                                      :addon/entitlement "acme-paid"))
+         {"pack/skills/price-order/SKILL.md" (skill-md "price-order")}))
+
+(deftest a-proprietary-addons-skills-pass-the-gate-its-mount-passes
+  (let [specs (discover (write-dir! "paid" private-pack) (write-dir! "orders" pack))
+        paid  (fn [report] (filterv (comp #{"acme.paid"} :addon/id) (:skills report)))]
+    (doseq [[why gate] {"no gate installed"  entitlement/closed-gate
+                        "no licence"         (constantly :deny/unlicensed)
+                        "a gate that throws" (fn [_] (throw (ex-info "boom" {})))
+                        "not a gate"         nil}]
+      (testing why
+        (let [report  (skills/addon-skills gate specs)
+              refused (filterv (comp #{:skills/not-permitted} :reason) (:rejected report))]
+          (is (= ["refund-order"] (names report)) "the free addon still answers")
+          (is (= ["acme.paid"] (mapv :addon/id refused)))
+          (is (not (str/includes? (pr-str report) "price-order"))
+              "not even the name of the skill is told"))))
+    (testing "a licence opens it, and says what it is"
+      (is (= [["price-order" :proprietary]]
+             (mapv (juxt :skill/name :addon/trust-class)
+                   (paid (skills/addon-skills (constantly nil) specs))))))
+    (testing "the installed gate is the default, and it is closed"
+      (is (= [] (paid (skills/addon-skills specs)))))))
+
+(deftest a-refused-addons-files-are-never-opened
+  (let [jar   (write-jar! "paid.jar" private-pack)
+        specs (discover jar)]
+    (.delete ^File jar)
+    (is (= [:skills/not-permitted]
+           (reasons (skills/addon-skills (constantly :deny/unlicensed) specs))))
+    (is (= [:skills/unreadable]
+           (reasons (skills/addon-skills (constantly nil) specs))))))
+
+(deftest a-licence-that-lapses-closes-the-next-answer
+  (let [verdict (atom nil)
+        specs   (discover (write-dir! "paid" private-pack))
+        listed  #(names (skills/addon-skills (fn [_] @verdict) specs))]
+    (is (= ["price-order"] (listed)))
+    (reset! verdict :deny/expired)
+    (is (= [] (listed)))))
 
 ;; =============================================================================
 ;; An addon that declares no skills

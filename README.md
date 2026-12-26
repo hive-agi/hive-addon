@@ -165,24 +165,37 @@ the classpath entry (source dir or jar) that holds the manifest.
 ~~~
 
 The files are the only source of a skill's name and description.
-`hive-addon.skills.boundary/addon-skills` reads them for the specs mounted now,
+`hive-addon.skills.boundary/addon-skills` reads them for the specs it is given,
 and `propolis.skills` judges each one:
 
 ~~~clojure
 (require '[hive-addon.skills.boundary :as skills])
 
-(skills/addon-skills mounted-specs)
-;; => {:skills [{:addon/id "acme.orders" :skill/name "refund-order"
+(skills/addon-skills specs)
+;; => {:skills [{:addon/id "acme.orders" :addon/trust-class :foss
+;;               :skill/name "refund-order"
 ;;               :skill/uri "skill://acme.orders/refund-order/SKILL.md" ...}]
 ;;     :rejected []       ; what was left out, each with a :reason and :problems
 ;;     :shared-names {}}  ; a name several addons ship -> its uris
 ~~~
 
-Pass specs from `hive-addon.mount/discover-specs` (filtered to what is mounted):
-it records where each manifest was found. Nothing is cached, so injecting an
-addon adds its skills to the next answer and ejecting it removes them. A bad
-skill is reported and never stops its addon from mounting. This library collects
-skills; listing them to a client is the host's part.
+Pass specs from `hive-addon.mount/discover-specs`: it records where each manifest
+was found. The host chooses which ones, so it may include an addon that is
+installed but not mounted yet. A bad skill is reported and never stops its addon
+from mounting. This library collects skills; listing them to a client is the
+host's part.
+
+A skill is guarded as its addon is. The installed licence gate judges each spec
+before a file is opened, and what it refuses to mount is not read:
+`:rejected` then says `:skills/not-permitted` and nothing about the skill. A host
+that serves skills has three duties:
+
+- Call `addon-skills` for every listing and for every read. Nothing is cached, so
+  an eject or a licence that lapsed closes the next answer.
+- Keep skills whose `:addon/trust-class` is `:proprietary` off every surface that
+  answers without a licence, such as an A2A AgentCard. The name and description
+  are as private as the text.
+- Show `:rejected` to the operator only. It names addons.
 
 ## Companion contracts
 

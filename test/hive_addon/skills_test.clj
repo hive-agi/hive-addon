@@ -16,6 +16,7 @@
   ([addon-id dir] (source addon-id dir (skill-md dir (str "Use for " dir "."))))
   ([addon-id dir text]
    {:addon/id addon-id
+    :addon/trust-class :foss
     :skill/dir dir
     :skill/text text
     :skill/location (str "file:/" addon-id "/" dir "/")}))
@@ -27,6 +28,7 @@
 (deftest a-valid-skill-is-collected-with-its-frontmatter-verbatim
   (let [report (skills/collect [refund])]
     (is (= {:skills [{:addon/id "acme.orders"
+                      :addon/trust-class :foss
                       :skill/name "refund-order"
                       :skill/description "Use for refund-order."
                       :skill/uri "skill://acme.orders/refund-order/SKILL.md"
