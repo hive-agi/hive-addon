@@ -29,7 +29,8 @@
             [hive-dsl.result :as r]
             [hive-addon.mount.entitlement :as ent]
             [hive-addon.mount.injected :as injected]
-            [malli.core :as m])
+            [malli.core :as m]
+            [hive-addon.mount.origin :as origin])
   (:import [java.util.jar JarFile]
            [java.net URL]
            [java.io File]))
@@ -117,6 +118,8 @@
   "Scan the classpath for META-INF/hive-addons/*.edn and parse each into a
    MountSpec. Returns {:specs [MountSpec] :errors [{:url .. :errors ..}]}.
    Result-guarded: a bad file becomes an :errors entry, never aborts the scan.
+   A spec that declares :addon/skills also carries :skills/base, the classpath
+   entry its manifest was found in.
 
    The no-argument arity is the IMAGE's view: the calling thread's context
    loader UNIONED with the injected-spec registry (hive-addon.mount.injected),
@@ -134,7 +137,7 @@
           (update acc :errors conj {:url (str url) :errors ["unreadable manifest resource"]})
           (let [res (parse-spec content)]
             (if (r/ok? res)
-              (update acc :specs conj (:ok res))
+              (update acc :specs conj (origin/stamp-skills-base (:ok res) (str url)))
               (update acc :errors conj {:url (str url) :errors (:explanation res)}))))))
     {:specs [] :errors []}
     (discover-manifest-urls classloader))))

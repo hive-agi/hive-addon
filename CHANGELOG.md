@@ -20,6 +20,17 @@ not declare, is neither.
 
 ## [Unreleased]
 
+### Added
+
+- `:addon/skills {:skills/root "acme_orders/skills"}`, an optional manifest key
+  naming the directory of Agent Skills (`<name>/SKILL.md`) an addon ships.
+  `hive-addon.skills.boundary/addon-skills` answers the skills of the given
+  mount specs, judged by `propolis.skills` and addressed as
+  `skill://<addon-id>/<name>/SKILL.md`, with what was rejected and why. A
+  manifest without the key mounts and is discovered exactly as before.
+- Dependency on `io.github.hive-agi/propolis` 0.1.6 (Clojure and malli only),
+  loaded by `hive-addon.skills` alone.
+
 ### Fixed
 
 - The `:remount` reload strategy now drains the slice's calls in flight before
