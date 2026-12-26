@@ -12,6 +12,11 @@
         metosin/malli {:mvn/version "0.20.4"}
         io.github.hive-agi/hive-help {:mvn/version "0.2.3"}
 
+        ;; propolis: judges the SKILL.md files an addon ships and owns the
+        ;; skill:// address (hive-addon.skills, the only stratum that loads it).
+        ;; Its pom is clojure + malli only; its SDK layer is opt-in there.
+        io.github.hive-agi/propolis {:mvn/version "0.1.6"}
+
         ;; hive-system-path — the pure path algebra (hive-system.path), as its
         ;; own artifact: only clojure + malli, no datahike or crypto. Tilde
         ;; expansion of the runtime install root goes through its expand-tilde.

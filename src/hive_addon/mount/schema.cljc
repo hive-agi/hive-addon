@@ -80,6 +80,12 @@
    host provisions after the addon initializes). Each entry is a
    hive-addon.runtime.schema/RuntimeDecl, validated when provisioned, so a
    malformed entry is a failed runtime, never a refused mount.
+
+   :addon/skills names the Agent Skills the addon ships, a
+   hive-addon.skills/SkillsDecl. It is :any here because it is judged when the
+   skills are collected: a malformed one is a rejected contribution, never a
+   refused mount. discover-specs stamps :skills/base beside it; a manifest
+   author never writes that key.
    Open."
   [:map {:closed false}
    [:addon/id s/AddonId]
@@ -100,6 +106,7 @@
    [:addon/lifecycle {:optional true} [:map-of :keyword :any]]
    [:addon/surface {:optional true} [:map-of :keyword :any]]
    [:addon/runtime {:optional true} [:vector {:max 4} [:map {:closed false}]]]
+   [:addon/skills {:optional true} :any]
    [:addon/description {:optional true} [:maybe :string]]
    [:addon/author {:optional true} [:maybe :string]]
    [:addon/license {:optional true} [:maybe :string]]

@@ -29,7 +29,7 @@ something entirely unrelated — can host addons by consuming this lib.
 io.github.hive-agi/hive-addon {:mvn/version "1.0.0"}
 ```
 
-Deps: Clojure + [hive-dsl](https://github.com/hive-agi/hive-dsl) + [malli](https://github.com/metosin/malli). `.cljc`.
+Deps: Clojure + [hive-dsl](https://github.com/hive-agi/hive-dsl) + [malli](https://github.com/metosin/malli) + [propolis](https://github.com/hive-agi/propolis) (loaded by `hive-addon.skills` only). `.cljc`.
 
 ## The contract
 
@@ -146,6 +146,43 @@ now have a new sibling to receive, and registers the new addons with hive-hot.
                 {:mount-opts {:resolve-config my-resolver}})
 ;; => InjectReport: :hot/injected, :hot/already-mounted, :hot/affected, :mounted ...
 ~~~
+
+## Agent skills
+
+An addon ships [Agent Skills](https://agentskills.io/specification) by naming
+one skill root in its manifest: a directory of `<name>/SKILL.md`, relative to
+the classpath entry (source dir or jar) that holds the manifest.
+
+~~~clojure
+;; resources/META-INF/hive-addons/acme.orders.edn
+{:addon/id "acme.orders"
+ :addon/type :native
+ :addon/init-ns "acme.orders"
+ :addon/init-fn "make"
+ :addon/skills {:skills/root "acme_orders/skills"}}
+
+;; resources/acme_orders/skills/refund-order/SKILL.md
+~~~
+
+The files are the only source of a skill's name and description.
+`hive-addon.skills.boundary/addon-skills` reads them for the specs mounted now,
+and `propolis.skills` judges each one:
+
+~~~clojure
+(require '[hive-addon.skills.boundary :as skills])
+
+(skills/addon-skills mounted-specs)
+;; => {:skills [{:addon/id "acme.orders" :skill/name "refund-order"
+;;               :skill/uri "skill://acme.orders/refund-order/SKILL.md" ...}]
+;;     :rejected []       ; what was left out, each with a :reason and :problems
+;;     :shared-names {}}  ; a name several addons ship -> its uris
+~~~
+
+Pass specs from `hive-addon.mount/discover-specs` (filtered to what is mounted):
+it records where each manifest was found. Nothing is cached, so injecting an
+addon adds its skills to the next answer and ejecting it removes them. A bad
+skill is reported and never stops its addon from mounting. This library collects
+skills; listing them to a client is the host's part.
 
 ## Companion contracts
 
