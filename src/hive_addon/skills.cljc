@@ -23,7 +23,8 @@
 
    This is the only stratum that loads propolis; no mount or opaque-kernel
    namespace requires it."
-  (:require [malli.core :as m]
+  (:require [hive-addon.plug.schema :as ps]
+            [malli.core :as m]
             [malli.error :as me]
             [propolis.mcp.skills :as mcp-skills]
             [propolis.skills.frontmatter :as frontmatter]
@@ -53,6 +54,7 @@
 (def Reason
   "Why a contribution is not among the collected skills."
   [:enum
+   :skills/not-permitted
    :skills/invalid-decl
    :skills/no-base
    :skills/root-not-found
@@ -72,10 +74,11 @@
    [:skill/location {:optional true} :string]])
 
 (def SkillText
-  "One SKILL.md as read: its directory's name, its text, and the URL of its
-   directory."
+  "One SKILL.md as read: its directory's name, its text, the URL of its
+   directory, and the trust class of the addon that ships it."
   [:map {:closed true}
    [:addon/id :string]
+   [:addon/trust-class ps/TrustClass]
    [:skill/dir :string]
    [:skill/text :string]
    [:skill/location :string]])
@@ -88,9 +91,12 @@
 (def Skill
   "One contributed skill. :skill/frontmatter is verbatim (string keys), as
    SEP-2640 serves it. :skill/location is the URL of the skill's directory, where
-   a server finds the other files."
+   a server finds the other files. The name and description of a :proprietary
+   skill are as private as its text: a host keeps them off every surface that
+   answers without a licence, an A2A AgentCard among them."
   [:map {:closed true}
    [:addon/id :string]
+   [:addon/trust-class ps/TrustClass]
    [:skill/name :string]
    [:skill/description :string]
    [:skill/uri :string]
@@ -146,7 +152,7 @@
 
 (defn- judge-text
   "SKILL.md source -> Skill or Rejected."
-  [{:addon/keys [id] :skill/keys [dir text location] :as source}]
+  [{:addon/keys [id trust-class] :skill/keys [dir text location] :as source}]
   (let [findings (spec/text-findings text dir)
         errors   (spec/errors-only findings)]
     (if (seq errors)
@@ -157,6 +163,7 @@
         (if (seq problems)
           (reject source :skills/invalid-skill problems)
           {:addon/id          id
+           :addon/trust-class trust-class
            :skill/name        (get fm "name")
            :skill/description (get fm "description")
            :skill/uri         uri

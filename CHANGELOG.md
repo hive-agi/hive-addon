@@ -28,6 +28,9 @@ not declare, is neither.
   mount specs, judged by `propolis.skills` and addressed as
   `skill://<addon-id>/<name>/SKILL.md`, with what was rejected and why. A
   manifest without the key mounts and is discovered exactly as before.
+  The licence gate judges each spec before a skill file is opened, so an addon
+  that may not mount tells nothing about its skills, and each skill carries the
+  `:addon/trust-class` of its addon.
 - Dependency on `io.github.hive-agi/propolis` 0.1.6 (Clojure and malli only),
   loaded by `hive-addon.skills` alone.
 
