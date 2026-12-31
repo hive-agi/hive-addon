@@ -96,6 +96,15 @@
   (let [h (java.lang.ProcessHandle/of (long pid))]
     (boolean (and (.isPresent h) (.isAlive ^java.lang.ProcessHandle (.get h))))))
 
+(defn- gone-soon?
+  "Is the process `pid` gone, waiting up to 2s? A forced kill returns before the
+   system has removed the process, so one look right after it can still find it."
+  [pid]
+  (loop [n 0]
+    (cond (not (pid-alive? pid)) true
+          (< n 100)              (do (Thread/sleep 20) (recur (inc n)))
+          :else                  false)))
+
 (defn- await-file
   "The trimmed contents of `path` once it is non-empty, waiting up to 2s."
   [path]
@@ -147,7 +156,7 @@
         (testing "the kernel process is gone, and so is the child it was blocked on"
           (is (not (.isAlive ^Process p)))
           (is (some? child) "the kernel never recorded its child's pid")
-          (is (not (pid-alive? child))))
+          (is (gone-soon? child)))
         (testing "the transport reports itself down, with the reason"
           (is (not (t/-alive? tr)))
           (is (= (ex-message e) (t/down-reason tr)))))
